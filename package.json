@@ -50,6 +50,7 @@
   "license": "MIT",
   "pnpm": {
     "onlyBuiltDependencies": [
+      "electron",
       "electron-winstaller"
     ]
   },
