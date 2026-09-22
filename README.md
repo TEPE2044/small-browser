@@ -1,6 +1,6 @@
 # Small Browser
 
-基于 Electron 的轻量多标签浏览器。窗口默认 393×600（手机比例），适合当个小工具常驻在桌面角落。
+基于 Electron 的轻量多标签袖珍浏览器。窗口默认 393×600（手机比例），适合当个小工具常驻在桌面角落。
 
 不追求替换系统浏览器，目标是把几个常看的内容站放在一个干净、不被广告弹窗打扰的小窗口里。(摸鱼专用)
 
@@ -69,6 +69,37 @@ pnpm build:mac        # macOS DMG（未签名）
 ```
 
 macOS 打包也可以走 GitHub Actions，推送到 `main` 或手动触发 `.github/workflows/build-dmg.yml`，产物在 Actions 的 artifact 里。
+
+### 体积
+
+Electron 运行时是大头，应用代码本身可以忽略（三个源文件打成 asar 后只有几十 KB）。裁剪前 `win-unpacked` 的构成：
+
+| 组成 | 未压缩 |
+| --- | --- |
+| `electron.exe` | 190 MB |
+| `locales/`（55 个语言包） | 42 MB |
+| `LICENSES.chromium.html` | 11 MB |
+| `icudtl.dat` | 10 MB |
+| DLL（ANGLE / D3D / ffmpeg 等） | ~25 MB |
+| **合计** | **273 MB** |
+
+已做的唯一裁剪是 `build.electronLanguages: ["zh-CN", "en-US"]`，只保留中英文语言包（42 MB → 996 KB）：
+
+| 产物 | 裁剪前 | 裁剪后 | 变化 |
+| --- | --- | --- | --- |
+| NSIS 安装包 | 77.2 MB | **70.1 MB** | −7.1 MB（−9.2%） |
+| Portable 单文件 | 69.9 MB | **63.4 MB** | −6.4 MB（−9.2%） |
+
+语言包省下的 42 MB 未压缩空间，在安装包里只抵掉 7 MB —— 因为 `.pak` 本身已经是紧凑的二进制资源，LZMA 二次压缩榨不出多少。
+
+**再往下压的选项，以及为什么没做：**
+
+- `compression: "maximum"` —— electron-builder 官方文档原话是"没有明显的体积差异，只会增加构建时间"，所以没启用
+- 删 `LICENSES.chromium.html`（省 1 MB 左右）—— Chromium 的 BSD 许可要求随分发保留版权声明，留着
+- 删 `d3dcompiler_47.dll` / `vk_swiftshader.dll` / `libGLESv2.dll`（能省十几 MB）—— 这些是渲染后端，删了在没独显或老显卡的机器上可能直接起不来
+- 剩下的大头是 `electron.exe`（190 MB，Chromium 主体），除非自编译 Electron 或换运行时，否则动不了
+
+**结论**：Electron 应用的下限大约就是 60~70 MB。想要个位数 MB 的包只能换成用系统 WebView 的方案（Tauri、Wails 之类），代价是外壳要重写，而且拿不到多 webview + 脚本注入的能力。
 
 ## 项目结构
 

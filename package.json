@@ -13,6 +13,10 @@
   "build": {
     "appId": "com.smallbrowser.app",
     "productName": "Small Browser",
+    "electronLanguages": [
+      "zh-CN",
+      "en-US"
+    ],
     "win": {
       "icon": "icon.ico",
       "target": [
