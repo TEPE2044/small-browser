@@ -1,0 +1,865 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Small Browser</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+
+    html, body {
+      width: 100%; height: 100%;
+      overflow: hidden;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    }
+
+    button, input {
+      font: inherit;
+    }
+
+    /* === 顶部导航栏 === */
+    .tab-bar {
+      display: flex;
+      height: 44px;
+      background: #1a1a2e;
+      border-bottom: 2px solid #e94560;
+      user-select: none;
+      -webkit-app-region: drag;   /* Electron 拖拽区域 */
+    }
+
+    .tab-btn {
+      flex: 1;
+      border: none;
+      background: transparent;
+      color: #888;
+      font-size: 15px;
+      font-weight: 500;
+      cursor: pointer;
+      letter-spacing: 1px;
+      transition: all 0.2s ease;
+      position: relative;
+      -webkit-app-region: no-drag;
+    }
+
+    .tab-btn + .tab-btn {
+      border-left: 1px solid rgba(255, 255, 255, 0.06);
+    }
+
+    .tab-btn:hover {
+      color: #ccc;
+    }
+
+    .tab-btn.active {
+      color: #fff;
+      background: rgba(233, 69, 96, 0.15);
+    }
+
+    .tab-btn.active::after {
+      content: '';
+      position: absolute;
+      bottom: 0; left: 20%; right: 20%;
+      height: 2px;
+      background: #e94560;
+      border-radius: 1px;
+    }
+
+    .tab-btn .tab-title {
+      display: block;
+      max-width: 100%;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+      padding: 0 10px;
+    }
+
+    /* 标签左侧内容 + 右侧关闭按钮 */
+    .tab-inner {
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 4px;
+      min-width: 0;
+    }
+
+    .tab-close {
+      flex: 0 0 auto;
+      width: 18px;
+      height: 18px;
+      border: none;
+      border-radius: 50%;
+      background: transparent;
+      color: #888;
+      font-size: 14px;
+      line-height: 1;
+      cursor: pointer;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      transition: background 0.15s ease, color 0.15s ease;
+    }
+
+    .tab-close:hover {
+      background: rgba(233, 69, 96, 0.85);
+      color: #fff;
+    }
+
+    .add-tab-btn {
+      flex: 0 0 48px;
+      font-size: 22px;
+      line-height: 1;
+    }
+
+    /* === 内容区 === */
+    .content {
+      position: relative;
+      width: 100%;
+      height: calc(100% - 44px);
+    }
+
+    webview {
+      width: 100%;
+      height: 100%;
+      border: none;
+    }
+
+    webview.hidden {
+      display: none;
+    }
+
+    /* === 空状态 === */
+    .empty-state {
+      position: absolute;
+      inset: 0;
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 18px;
+      background: #0c1120;
+      padding: 24px;
+      text-align: center;
+    }
+
+    .empty-state.show {
+      display: flex;
+    }
+
+    .empty-icon {
+      font-size: 46px;
+      line-height: 1;
+      color: #e94560;
+      opacity: 0.9;
+    }
+
+    .empty-text {
+      font-size: 13px;
+      color: #7d859b;
+      line-height: 1.7;
+    }
+
+    .empty-btn {
+      border: none;
+      border-radius: 999px;
+      padding: 10px 22px;
+      background: #e94560;
+      color: #fff;
+      font-size: 14px;
+      cursor: pointer;
+      transition: filter 0.15s ease;
+    }
+
+    .empty-btn:hover {
+      filter: brightness(1.1);
+    }
+
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      display: none;
+      align-items: center;
+      justify-content: center;
+      background: rgba(10, 12, 20, 0.68);
+      backdrop-filter: blur(10px);
+      z-index: 20;
+      -webkit-app-region: no-drag;
+    }
+
+    .modal-backdrop.show {
+      display: flex;
+    }
+
+    .modal-card {
+      width: min(92vw, 360px);
+      background: #101522;
+      border: 1px solid rgba(233, 69, 96, 0.28);
+      border-radius: 16px;
+      padding: 18px;
+      color: #f4f6fb;
+      box-shadow: 0 18px 42px rgba(0, 0, 0, 0.35);
+    }
+
+    .modal-title {
+      font-size: 16px;
+      font-weight: 600;
+      margin-bottom: 12px;
+    }
+
+    .modal-label {
+      display: block;
+      font-size: 13px;
+      color: #b8bfd1;
+      margin-bottom: 8px;
+    }
+
+    .modal-input {
+      width: 100%;
+      padding: 11px 12px;
+      border-radius: 10px;
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      background: #0c1120;
+      color: #fff;
+      outline: none;
+    }
+
+    .modal-input:focus {
+      border-color: #e94560;
+      box-shadow: 0 0 0 3px rgba(233, 69, 96, 0.14);
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: flex-end;
+      gap: 10px;
+      margin-top: 16px;
+    }
+
+    .modal-action {
+      border: none;
+      border-radius: 999px;
+      padding: 10px 16px;
+      cursor: pointer;
+    }
+
+    .modal-cancel {
+      background: rgba(255, 255, 255, 0.08);
+      color: #d9deea;
+    }
+
+    .modal-confirm {
+      background: #e94560;
+      color: #fff;
+    }
+
+    /* === 历史记录下拉 === */
+    .history-panel {
+      position: absolute;
+      top: calc(100% + 6px);
+      left: 0;
+      right: 0;
+      max-height: 240px;
+      overflow-y: auto;
+      background: #101522;
+      border: 1px solid rgba(233, 69, 96, 0.28);
+      border-radius: 12px;
+      box-shadow: 0 14px 32px rgba(0, 0, 0, 0.4);
+      z-index: 5;
+      display: none;
+      padding: 6px;
+    }
+
+    .history-panel.show {
+      display: block;
+    }
+
+    .history-head {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 6px 8px 8px;
+      font-size: 12px;
+      color: #7d859b;
+    }
+
+    .history-clear {
+      border: none;
+      background: transparent;
+      color: #7d859b;
+      font-size: 12px;
+      cursor: pointer;
+      padding: 2px 6px;
+      border-radius: 6px;
+    }
+
+    .history-clear:hover {
+      color: #e94560;
+      background: rgba(233, 69, 96, 0.1);
+    }
+
+    .history-item {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 9px;
+      border-radius: 8px;
+      cursor: pointer;
+      min-width: 0;
+    }
+
+    .history-item:hover,
+    .history-item.highlight {
+      background: rgba(233, 69, 96, 0.14);
+    }
+
+    .history-item-body {
+      min-width: 0;
+      flex: 1;
+    }
+
+    .history-item-title {
+      display: block;
+      font-size: 13px;
+      color: #e7ebf5;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .history-item-url {
+      display: block;
+      font-size: 11px;
+      color: #6c7488;
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+
+    .history-empty {
+      padding: 14px 8px;
+      text-align: center;
+      font-size: 12px;
+      color: #6c7488;
+    }
+
+    .modal-field {
+      position: relative;
+    }
+  </style>
+</head>
+<body>
+  <nav class="tab-bar">
+    <div id="tabList" style="display:flex;flex:1;min-width:0;"></div>
+    <button id="addTabBtn" class="tab-btn add-tab-btn" aria-label="新建标签页">+</button>
+  </nav>
+
+  <div class="content">
+    <div id="emptyState" class="empty-state show">
+      <div class="empty-icon">🌐</div>
+      <div class="empty-text">还没有标签页<br />点右上角 + 输入网址开始浏览</div>
+      <button id="emptyAddBtn" class="empty-btn" type="button">新建标签页</button>
+    </div>
+  </div>
+
+  <div id="urlModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div id="modalTitle" class="modal-title">新建标签页</div>
+      <label class="modal-label" for="urlInput">请输入网址</label>
+      <div class="modal-field">
+        <input id="urlInput" class="modal-input" type="text" placeholder="https://example.com" autocomplete="off" spellcheck="false" />
+        <div id="historyPanel" class="history-panel">
+          <div class="history-head">
+            <span>历史记录</span>
+            <button id="clearHistoryBtn" class="history-clear" type="button">清空</button>
+          </div>
+          <div id="historyList"></div>
+        </div>
+      </div>
+      <div class="modal-actions">
+        <button id="historyToggleBtn" class="modal-action modal-cancel" type="button" style="margin-right:auto;">历史</button>
+        <button id="cancelModalBtn" class="modal-action modal-cancel" type="button">取消</button>
+        <button id="confirmModalBtn" class="modal-action modal-confirm" type="button">确定</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const tabList = document.getElementById('tabList')
+    const addTabBtn = document.getElementById('addTabBtn')
+    const emptyAddBtn = document.getElementById('emptyAddBtn')
+    const emptyState = document.getElementById('emptyState')
+    const contentArea = document.querySelector('.content')
+    const urlModal = document.getElementById('urlModal')
+    const modalTitle = document.getElementById('modalTitle')
+    const urlInput = document.getElementById('urlInput')
+    const cancelModalBtn = document.getElementById('cancelModalBtn')
+    const confirmModalBtn = document.getElementById('confirmModalBtn')
+    const historyPanel = document.getElementById('historyPanel')
+    const historyList = document.getElementById('historyList')
+    const historyToggleBtn = document.getElementById('historyToggleBtn')
+    const clearHistoryBtn = document.getElementById('clearHistoryBtn')
+
+    // 内容区里放 webview 的容器（空状态是 overlay，不参与布局）
+    const viewHost = document.createElement('div')
+    viewHost.style.cssText = 'position:absolute;inset:0;'
+    contentArea.insertBefore(viewHost, emptyState)
+
+    // 移动端 UA：注释掉即可恢复桌面 UA
+    // const MOBILE_UA = 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1'
+
+    const tabs = []
+    let activeTabId = null
+    let editingTabId = null
+    let highlightIndex = -1
+    let filteredHistory = []
+
+    // ==== 历史记录（localStorage 持久化）====
+    const HISTORY_KEY = 'sb.history'
+    const HISTORY_LIMIT = 100
+
+    function loadHistory() {
+      try {
+        const raw = localStorage.getItem(HISTORY_KEY)
+        const list = raw ? JSON.parse(raw) : []
+        return Array.isArray(list) ? list : []
+      } catch {
+        return []
+      }
+    }
+
+    function saveHistory(list) {
+      try {
+        localStorage.setItem(HISTORY_KEY, JSON.stringify(list))
+      } catch {
+        /* 存储不可用时静默降级，不影响浏览 */
+      }
+    }
+
+    let history = loadHistory()
+
+    /** 记录一次访问：同一 URL 去重后提到最前，最多保留 HISTORY_LIMIT 条 */
+    function recordHistory(url, title) {
+      if (!url) return
+      // 不记录 about:blank 这类无意义地址
+      if (url === 'about:blank' || url.startsWith('about:')) return
+
+      history = history.filter((item) => item.url !== url)
+      history.unshift({
+        url,
+        title: title || getTabTitle(url, url),
+        visitedAt: Date.now()
+      })
+      if (history.length > HISTORY_LIMIT) {
+        history = history.slice(0, HISTORY_LIMIT)
+      }
+      saveHistory(history)
+
+      if (historyPanel.classList.contains('show')) {
+        renderHistory(urlInput.value)
+      }
+    }
+
+    function clearHistory() {
+      history = []
+      saveHistory(history)
+      renderHistory(urlInput.value)
+    }
+
+    /** 按输入内容过滤：匹配 URL 或标题，空串则显示全部 */
+    function filterHistory(keyword) {
+      const query = (keyword || '').trim().toLowerCase()
+      if (!query) return history.slice()
+
+      return history.filter((item) => {
+        const url = (item.url || '').toLowerCase()
+        const title = (item.title || '').toLowerCase()
+        return url.includes(query) || title.includes(query)
+      })
+    }
+
+    function renderHistory(keyword) {
+      filteredHistory = filterHistory(keyword)
+      highlightIndex = -1
+      historyList.innerHTML = ''
+
+      if (filteredHistory.length === 0) {
+        const empty = document.createElement('div')
+        empty.className = 'history-empty'
+        empty.textContent = history.length === 0 ? '还没有历史记录' : '没有匹配的记录'
+        historyList.appendChild(empty)
+        return
+      }
+
+      filteredHistory.forEach((item, index) => {
+        const row = document.createElement('div')
+        row.className = 'history-item'
+        row.dataset.index = String(index)
+
+        const body = document.createElement('div')
+        body.className = 'history-item-body'
+
+        const title = document.createElement('span')
+        title.className = 'history-item-title'
+        title.textContent = item.title || getTabTitle(item.url, item.url)
+
+        const url = document.createElement('span')
+        url.className = 'history-item-url'
+        url.textContent = item.url
+
+        body.appendChild(title)
+        body.appendChild(url)
+        row.appendChild(body)
+
+        row.addEventListener('click', () => {
+          urlInput.value = item.url
+          hideHistory()
+          urlInput.focus()
+        })
+
+        historyList.appendChild(row)
+      })
+    }
+
+    function showHistory() {
+      renderHistory(urlInput.value)
+      historyPanel.classList.add('show')
+      historyToggleBtn.textContent = '收起'
+    }
+
+    function hideHistory() {
+      historyPanel.classList.remove('show')
+      highlightIndex = -1
+      historyToggleBtn.textContent = '历史'
+    }
+
+    function toggleHistory() {
+      if (historyPanel.classList.contains('show')) {
+        hideHistory()
+      } else {
+        showHistory()
+      }
+    }
+
+    /** 上下键在历史列表里移动高亮，回车直接选中 */
+    function moveHighlight(delta) {
+      if (!historyPanel.classList.contains('show') || filteredHistory.length === 0) {
+        return false
+      }
+
+      highlightIndex += delta
+      if (highlightIndex < 0) highlightIndex = filteredHistory.length - 1
+      if (highlightIndex >= filteredHistory.length) highlightIndex = 0
+
+      const rows = historyList.querySelectorAll('.history-item')
+      rows.forEach((row, index) => {
+        row.classList.toggle('highlight', index === highlightIndex)
+      })
+
+      const active = rows[highlightIndex]
+      if (active) {
+        active.scrollIntoView({ block: 'nearest' })
+        urlInput.value = filteredHistory[highlightIndex].url
+      }
+      return true
+    }
+
+    function normalizeUrl(value) {
+      const trimmed = value.trim()
+      if (!trimmed) return ''
+
+      // 已经是完整 scheme（http:、file:、about: 等）就原样返回
+      if (/^[a-zA-Z][a-zA-Z\d+\-.]*:/.test(trimmed)) {
+        return trimmed
+      }
+
+      // 裸域名/IP/带端口，统一补 https
+      return `https://${trimmed}`
+    }
+
+    function getTabTitle(url, fallback) {
+      try {
+        const parsed = new URL(url)
+        // about:blank 这类没有 hostname，回退到 fallback
+        return parsed.hostname || fallback
+      } catch {
+        return fallback
+      }
+    }
+
+    function createWebview(url) {
+      const webview = document.createElement('webview')
+      webview.className = 'hidden'
+      // preload 在页面脚本执行前注入，比 executeJavaScript 更早更稳
+      webview.setAttribute('preload', new URL('preload.js', location.href).href)
+      // webview.setAttribute('useragent', MOBILE_UA)
+      webview.setAttribute('allowpopups', '')
+      webview.src = url
+
+      // 兜底：preload 未能拦截的新窗口请求，在当前 webview 内导航
+      webview.addEventListener('new-window', (event) => {
+        event.preventDefault()
+        if (!event.url || event.url === 'about:blank') return
+
+        let nextUrl = event.url
+        try {
+          nextUrl = new URL(event.url, webview.getURL() || url).href
+        } catch {
+          /* 保持原始 URL */
+        }
+        webview.loadURL(nextUrl)
+      })
+
+      // 页面内跳转（含链接点击）完成后记录历史
+      webview.addEventListener('did-navigate', () => {
+        recordHistory(webview.getURL())
+      })
+
+      // 页面标题就绪后，把标题补进历史并更新标签显示
+      webview.addEventListener('page-title-updated', (event) => {
+        const currentUrl = webview.getURL()
+        const tab = tabs.find((item) => item.webview === webview)
+        if (!tab) return
+
+        const nextTitle = event.title || getTabTitle(currentUrl, tab.title)
+        tab.title = nextTitle
+        if (tab.titleNode) tab.titleNode.textContent = nextTitle
+        if (tab.button) tab.button.title = `${nextTitle}\n双击可修改地址`
+
+        recordHistory(currentUrl, nextTitle)
+      })
+
+      return webview
+    }
+
+    function updateEmptyState() {
+      emptyState.classList.toggle('show', tabs.length === 0)
+    }
+
+    function activateTab(tabId) {
+      activeTabId = tabId
+
+      tabs.forEach((tab) => {
+        const isActive = tab.id === tabId
+        tab.button.classList.toggle('active', isActive)
+        tab.webview.classList.toggle('hidden', !isActive)
+      })
+    }
+
+    function renderTabs() {
+      tabList.innerHTML = ''
+
+      tabs.forEach((tab) => {
+        const button = document.createElement('button')
+        button.className = 'tab-btn'
+        button.type = 'button'
+        button.dataset.tab = tab.id
+        button.title = `${tab.title}\n双击可修改地址`
+
+        const inner = document.createElement('span')
+        inner.className = 'tab-inner'
+
+        const title = document.createElement('span')
+        title.className = 'tab-title'
+        title.textContent = tab.title
+
+        const closeBtn = document.createElement('span')
+        closeBtn.className = 'tab-close'
+        closeBtn.textContent = '×'
+        closeBtn.setAttribute('role', 'button')
+        closeBtn.setAttribute('aria-label', `关闭 ${tab.title}`)
+        closeBtn.addEventListener('click', (event) => {
+          event.stopPropagation()
+          closeTab(tab.id)
+        })
+
+        inner.appendChild(title)
+        inner.appendChild(closeBtn)
+        button.appendChild(inner)
+
+        button.addEventListener('click', () => activateTab(tab.id))
+        button.addEventListener('dblclick', () => openTabModal(tab.id))
+
+        tab.button = button
+        tab.titleNode = title
+        tabList.appendChild(button)
+      })
+
+      updateEmptyState()
+    }
+
+    function createTab(url) {
+      const normalizedUrl = normalizeUrl(url)
+      if (!normalizedUrl) return null
+
+      const tab = {
+        id: `tab-${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        url: normalizedUrl,
+        title: getTabTitle(normalizedUrl, '新标签页'),
+        button: null,
+        titleNode: null,
+        webview: createWebview(normalizedUrl)
+      }
+
+      tabs.push(tab)
+      viewHost.appendChild(tab.webview)
+      renderTabs()
+      activateTab(tab.id)
+      recordHistory(normalizedUrl, tab.title)
+      return tab
+    }
+
+    function closeTab(tabId) {
+      const index = tabs.findIndex((tab) => tab.id === tabId)
+      if (index === -1) return
+
+      const [tab] = tabs.splice(index, 1)
+      tab.webview.remove()
+
+      // 关闭的是当前页：优先激活右边，没有再激活左边
+      if (activeTabId === tabId) {
+        const next = tabs[index] || tabs[index - 1] || null
+        activeTabId = next ? next.id : null
+        renderTabs()
+        if (next) {
+          activateTab(next.id)
+        } else {
+          updateEmptyState()
+        }
+      } else {
+        renderTabs()
+      }
+    }
+
+    function openTabModal(tabId = null) {
+      editingTabId = tabId
+      const tab = tabs.find(item => item.id === tabId)
+      modalTitle.textContent = tab ? '修改标签页地址' : '新建标签页'
+      urlInput.value = tab ? tab.url : ''
+      urlModal.classList.add('show')
+      urlModal.setAttribute('aria-hidden', 'false')
+
+      // 新建标签时自动展开历史，方便直接挑一条
+      if (!tab && history.length > 0) {
+        showHistory()
+      } else {
+        hideHistory()
+      }
+
+      window.setTimeout(() => {
+        urlInput.focus()
+        urlInput.select()
+      }, 0)
+    }
+
+    function closeTabModal() {
+      editingTabId = null
+      urlModal.classList.remove('show')
+      urlModal.setAttribute('aria-hidden', 'true')
+      urlInput.value = ''
+      hideHistory()
+    }
+
+    function submitTabModal() {
+      // 历史面板里高亮着某项时，回车优先选中它
+      if (highlightIndex >= 0 && filteredHistory[highlightIndex]) {
+        urlInput.value = filteredHistory[highlightIndex].url
+      }
+
+      const nextUrl = normalizeUrl(urlInput.value)
+      if (!nextUrl) {
+        urlInput.focus()
+        return
+      }
+
+      if (editingTabId) {
+        const tab = tabs.find(item => item.id === editingTabId)
+        if (tab) {
+          tab.url = nextUrl
+          tab.title = getTabTitle(nextUrl, tab.title)
+          tab.titleNode.textContent = tab.title
+          tab.button.title = `${tab.title}\n双击可修改地址`
+          tab.webview.src = nextUrl
+          recordHistory(nextUrl, tab.title)
+          activateTab(tab.id)
+        }
+      } else {
+        createTab(nextUrl)
+      }
+
+      closeTabModal()
+    }
+
+    addTabBtn.addEventListener('click', () => openTabModal())
+    emptyAddBtn.addEventListener('click', () => openTabModal())
+    cancelModalBtn.addEventListener('click', closeTabModal)
+    confirmModalBtn.addEventListener('click', submitTabModal)
+    historyToggleBtn.addEventListener('click', toggleHistory)
+    clearHistoryBtn.addEventListener('click', (event) => {
+      event.stopPropagation()
+      clearHistory()
+    })
+
+    urlModal.addEventListener('click', (event) => {
+      // 点弹窗空白处关闭历史面板，再点一次才关弹窗
+      if (event.target === urlModal) {
+        if (historyPanel.classList.contains('show')) {
+          hideHistory()
+        } else {
+          closeTabModal()
+        }
+      }
+    })
+
+    // 输入时实时过滤历史
+    urlInput.addEventListener('input', () => {
+      if (historyPanel.classList.contains('show')) {
+        renderHistory(urlInput.value)
+      }
+    })
+
+    urlInput.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') {
+        submitTabModal()
+        return
+      }
+      if (event.key === 'Escape') {
+        if (historyPanel.classList.contains('show')) {
+          hideHistory()
+        } else {
+          closeTabModal()
+        }
+        return
+      }
+      if (event.key === 'ArrowDown') {
+        if (moveHighlight(1)) event.preventDefault()
+        return
+      }
+      if (event.key === 'ArrowUp') {
+        if (moveHighlight(-1)) event.preventDefault()
+      }
+    })
+
+    // 点击弹窗/历史面板以外区域时收起历史
+    document.addEventListener('click', (event) => {
+      if (!historyPanel.classList.contains('show')) return
+      if (historyPanel.contains(event.target)) return
+      if (event.target === urlInput || event.target === historyToggleBtn) return
+      hideHistory()
+    })
+
+    window.addEventListener('keydown', (event) => {
+      if (event.key === 'Escape' && urlModal.classList.contains('show')) {
+        closeTabModal()
+      }
+      // Ctrl/Cmd + W 关闭当前标签
+      if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
+        if (activeTabId) {
+          event.preventDefault()
+          closeTab(activeTabId)
+        }
+      }
+    })
+
+    // 启动时不自动打开任何页面，等用户点 + 输入网址
+    renderTabs()
+  </script>
+</body>
+</html>

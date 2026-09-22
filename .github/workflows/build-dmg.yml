@@ -1,0 +1,39 @@
+name: Build macOS DMG
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch: # 允许手动触发
+
+jobs:
+  build-mac:
+    runs-on: macos-latest
+
+    steps:
+      - name: 检出代码
+        uses: actions/checkout@v4
+
+      - name: 安装 pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: latest
+
+      - name: 安装 Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - name: 安装依赖
+        run: pnpm install
+
+      - name: 构建 DMG
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+        run: pnpm build:mac
+
+      - name: 上传 DMG
+        uses: actions/upload-artifact@v4
+        with:
+          name: Small-Browser-macOS-DMG
+          path: dist/*.dmg
