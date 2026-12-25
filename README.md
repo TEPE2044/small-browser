@@ -92,7 +92,7 @@ git tag v1.4.1
 git push origin v1.4.1
 ```
 
-推送 `v*` tag 会触发 `.github/workflows/release.yml`：校验 tag 与 `package.json` 版本一致，然后构建 NSIS 安装包并发布到 GitHub Releases，同时上传 `latest.yml` 和 `.blockmap`。手动触发该 workflow 只构建并上传 artifact，不发布。
+推送 `v*` tag 会触发 `.github/workflows/release.yml`：校验 tag 与 `package.json` 版本一致，先构建 NSIS 安装包，再用单次 GitHub CLI 命令创建 Release 并一并上传安装包、`.blockmap` 和 `latest.yml`，避免并发创建重复 Release。若同 tag 的 Release 已存在，则补齐并覆盖这些发布文件。手动触发该 workflow 只构建并上传 artifact，不发布。
 
 发布配置写在 `package.json` 的 `build.publish`（provider `github`，owner `TEPE2044`，repo `small-browser`，`releaseType: "release"`）。客户端更新检查直接读取 GitHub Release 的 `latest.yml`，因此仓库和 Release 需要是公开的；如果以后改成私有仓库，需要换成带认证的更新源。
 

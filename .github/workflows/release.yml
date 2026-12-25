@@ -42,15 +42,38 @@ jobs:
       - name: 安装依赖
         run: pnpm install
 
-      - name: 构建并发布 Windows 安装包
+      - name: 构建 Windows 安装包
+        run: pnpm exec electron-builder --win --publish never
+
+      - name: 创建或补齐 GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: pnpm exec electron-builder --win --publish always
+        shell: pwsh
+        run: |
+          $version = node -p "require('./package.json').version"
+          $releaseAssets = "dist/release-assets"
+          New-Item -ItemType Directory -Force -Path $releaseAssets | Out-Null
 
-      - name: 仅构建 Windows 安装包
-        if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
-        run: pnpm exec electron-builder --win --publish never
+          $installer = "Small-Browser-Setup-$version.exe"
+          Copy-Item -LiteralPath "dist/Small Browser Setup $version.exe" -Destination "$releaseAssets/$installer"
+          Copy-Item -LiteralPath "dist/Small Browser Setup $version.exe.blockmap" -Destination "$releaseAssets/$installer.blockmap"
+          Copy-Item -LiteralPath "dist/latest.yml" -Destination "$releaseAssets/latest.yml"
+
+          $tag = $env:GITHUB_REF_NAME
+          $repo = $env:GITHUB_REPOSITORY
+          $assets = @(
+            "$releaseAssets/$installer",
+            "$releaseAssets/$installer.blockmap",
+            "$releaseAssets/latest.yml"
+          )
+
+          gh release view $tag --repo $repo *> $null
+          if ($LASTEXITCODE -eq 0) {
+            gh release upload $tag @assets --repo $repo --clobber
+          } else {
+            gh release create $tag @assets --repo $repo --verify-tag --title "Small Browser $version" --generate-notes
+          }
 
       - name: 上传构建产物
         if: ${{ !startsWith(github.ref, 'refs/tags/v') }}
