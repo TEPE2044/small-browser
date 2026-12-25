@@ -88,8 +88,8 @@ Windows 自动更新使用 `electron-updater` + GitHub Releases。发布步骤�
 
 ```bash
 # 先把 package.json 的 version 改成要发布的版本，提交
-git tag v1.4.0
-git push origin v1.4.0
+git tag v1.4.1
+git push origin v1.4.1
 ```
 
 推送 `v*` tag 会触发 `.github/workflows/release.yml`：校验 tag 与 `package.json` 版本一致，然后构建 NSIS 安装包并发布到 GitHub Releases，同时上传 `latest.yml` 和 `.blockmap`。手动触发该 workflow 只构建并上传 artifact，不发布。
