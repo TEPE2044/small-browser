@@ -7,7 +7,17 @@
 ## 功能
 
 **多标签浏览**
-点右上角 `+` 输入网址开新标签；双击已有标签可以改地址；标签上的 `×` 关闭。启动时不自动打开任何页面。
+点右上角 `+` 输入网址开新标签；双击已有标签可以改地址；标签上的 `×` 关闭。启动时不自动打开任何页面。标题过长时自动截断显示 `...`，悬停可看完整标题，不会挤占右侧按钮。
+
+**刷新**
+标签栏右侧有刷新按钮和硬刷新按钮（带闪电标记）。刷新走 `webview.reload()`，硬刷新走 `webview.reloadIgnoringCache()` 忽略缓存。没有标签页时两个按钮自动禁用。快捷键同样可用，且统一刷新当前标签，不会误重载整个窗口。
+
+**自动更新**
+Windows 安装版启动 3 秒后静默检查 GitHub Releases 上的新版本；发现新版本时询问是否下载，下载完成后提示立即重启安装（选择「稍后」则下次退出时自动安装）。托盘右键菜单有「检查更新」可以手动检查。
+
+- 需要仓库公开发布 Release，客户端才能读取 `latest.yml`
+- 只有 NSIS 安装版支持；便携版会提示去 Releases 手动下载
+- 1.3.0 及更早版本没有内置更新器，需要手动安装一次 1.4.0 及以后版本
 
 **链接守卫**
 很多内容站点的链接带 `target="_blank"`，或者用 `window.open` 开新窗口。默认行为会跳到系统浏览器，把用户从这个小窗口里"踢出去"。`preload.js` 在页面脚本执行前注入，把这些跳转改成当前标签内导航：
@@ -27,12 +37,14 @@
 - 可一键清空
 
 **托盘常驻**
-点窗口关闭按钮时弹出三选一：最小化到托盘 / 直接退出 / 取消。选最小化后进程继续在后台跑，托盘图标单击或双击都能恢复窗口，右键菜单可以退出。
+点窗口关闭按钮时弹出三选一：最小化到托盘 / 直接退出 / 取消。选最小化后进程继续在后台跑，托盘图标单击或双击都能恢复窗口，右键菜单可以检查更新或退出。
 
 ## 快捷键
 
 | 按键 | 作用 |
 | --- | --- |
+| `Ctrl/Cmd + R` / `F5` | 刷新当前标签 |
+| `Ctrl/Cmd + Shift + R` / `Ctrl + F5` | 硬刷新当前标签（忽略缓存） |
 | `Ctrl/Cmd + W` | 关闭当前标签 |
 | `↑` `↓` | 在历史列表里移动（仅在弹窗打开时） |
 | `Enter` | 提交输入的网址；历史列表有高亮项时优先选中它 |
@@ -70,9 +82,23 @@ pnpm build:mac        # macOS DMG（未签名）
 
 macOS 打包也可以走 GitHub Actions，推送到 `main` 或手动触发 `.github/workflows/build-dmg.yml`，产物在 Actions 的 artifact 里。
 
+### 发布与自动更新
+
+Windows 自动更新使用 `electron-updater` + GitHub Releases。发布步骤：
+
+```bash
+# 先把 package.json 的 version 改成要发布的版本，提交
+git tag v1.4.0
+git push origin v1.4.0
+```
+
+推送 `v*` tag 会触发 `.github/workflows/release.yml`：校验 tag 与 `package.json` 版本一致，然后构建 NSIS 安装包并发布到 GitHub Releases，同时上传 `latest.yml` 和 `.blockmap`。手动触发该 workflow 只构建并上传 artifact，不发布。
+
+发布配置写在 `package.json` 的 `build.publish`（provider `github`，owner `TEPE2044`，repo `small-browser`，`releaseType: "release"`）。客户端更新检查直接读取 GitHub Release 的 `latest.yml`，因此仓库和 Release 需要是公开的；如果以后改成私有仓库，需要换成带认证的更新源。
+
 ### 体积
 
-Electron 运行时是大头，应用代码本身可以忽略（三个源文件打成 asar 后只有几十 KB）。裁剪前 `win-unpacked` 的构成：
+Electron 运行时是大头，应用代码本身可以忽略（几个源文件打成 asar 后只有几十 KB，`electron-updater` 及其依赖也只有几 MB）。裁剪前 `win-unpacked` 的构成：
 
 | 组成 | 未压缩 |
 | --- | --- |
@@ -104,15 +130,17 @@ Electron 运行时是大头，应用代码本身可以忽略（三个源文件�
 ## 项目结构
 
 ```
-main.js             主进程：窗口创建、托盘、关闭确认
-preload.js          注入每个页面的链接守卫
-index.html          全部界面与交互逻辑（内联样式和脚本）
-icon.ico            Windows 图标（含 16~256 多尺寸）
-icon.png            macOS 图标
-tools/make_icon.py  图标生成脚本（需要 Pillow，改配色/形状后重跑）
+main.js                          主进程：窗口创建、托盘、关闭确认、刷新快捷键、自动更新
+host-preload.js                  主窗口预加载：把主进程拦截的刷新快捷键事件转给页面
+preload.js                       注入每个页面的链接守卫
+index.html                       全部界面与交互逻辑（内联样式和脚本）
+icon.ico                         Windows 图标（含 16~256 多尺寸）
+icon.png                         macOS 图标
+tools/make_icon.py               图标生成脚本（需要 Pillow，改配色/形状后重跑）
+.github/workflows/release.yml    Windows 打 tag 自动发布 + 生成自动更新文件
 ```
 
-应用本体只有三个源文件，没有框架、没有打包器、没有运行时依赖（除 Electron 本身）。
+应用本体只有四个源文件，没有框架、没有打包器；运行时依赖只有 Electron 和 `electron-updater`。
 
 ## 设计说明
 
@@ -138,6 +166,7 @@ preload 在页面任何脚本之前运行，且每个文档加载都执行，两
 - 历史记录按 **URL** 去重，同一个网址不管标题怎么变都只占一条。想要"完整访问流水"的话需要改 `recordHistory`。
 - `localStorage` 的键名还是 `sb.history`（项目改名前的旧名）。改名会导致已有历史丢失，所以没动。
 - 窗口尺寸写死在 `main.js` 里，没有做成可配置项。
+- 自动更新只覆盖 Windows NSIS 安装版：便携版 electron-updater 不支持，macOS DMG 未签名也没配置更新通道。
 
 ## 许可
 

@@ -28,7 +28,12 @@
     }
 
     .tab-btn {
-      flex: 1;
+      flex: 1 1 0;
+      min-width: 0;
+      overflow: hidden;
+      display: flex;
+      align-items: center;
+      justify-content: center;
       border: none;
       background: transparent;
       color: #888;
@@ -65,20 +70,22 @@
 
     .tab-btn .tab-title {
       display: block;
-      max-width: 100%;
+      flex: 1 1 auto;
+      min-width: 0;
       overflow: hidden;
       text-overflow: ellipsis;
       white-space: nowrap;
-      padding: 0 10px;
+      text-align: center;
     }
 
     /* 标签左侧内容 + 右侧关闭按钮 */
     .tab-inner {
       display: flex;
       align-items: center;
-      justify-content: center;
-      gap: 4px;
+      gap: 2px;
+      width: 100%;
       min-width: 0;
+      padding: 0 4px 0 8px;
     }
 
     .tab-close {
@@ -101,6 +108,33 @@
     .tab-close:hover {
       background: rgba(233, 69, 96, 0.85);
       color: #fff;
+    }
+
+    .tool-btn {
+      flex: 0 0 34px;
+      padding: 0;
+      letter-spacing: 0;
+    }
+
+    .tool-btn svg {
+      width: 18px;
+      height: 18px;
+      display: block;
+    }
+
+    .tool-btn:hover:not(:disabled) {
+      color: #fff;
+    }
+
+    .tool-btn:active:not(:disabled) {
+      background: rgba(233, 69, 96, 0.2);
+    }
+
+    .tool-btn:disabled {
+      opacity: 0.35;
+      cursor: default;
+      background: transparent;
+      color: #888;
     }
 
     .add-tab-btn {
@@ -347,8 +381,21 @@
 </head>
 <body>
   <nav class="tab-bar">
-    <div id="tabList" style="display:flex;flex:1;min-width:0;"></div>
-    <button id="addTabBtn" class="tab-btn add-tab-btn" aria-label="新建标签页">+</button>
+    <div id="tabList" style="display:flex;flex:1;min-width:0;overflow:hidden;"></div>
+    <button id="reloadBtn" class="tab-btn tool-btn" type="button" aria-label="刷新" title="刷新 (Ctrl+R)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+        <polyline points="21 3 21 8 16 8" />
+      </svg>
+    </button>
+    <button id="hardReloadBtn" class="tab-btn tool-btn" type="button" aria-label="硬刷新" title="硬刷新，忽略缓存 (Ctrl+Shift+R)">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M21 12a9 9 0 1 1-9-9c2.52 0 4.93 1 6.74 2.74L21 8" />
+        <polyline points="21 3 21 8 16 8" />
+        <path d="M12.8 7.5 9.2 13h2.6l-.6 4 3.6-5.5h-2.6z" fill="currentColor" stroke="none" />
+      </svg>
+    </button>
+    <button id="addTabBtn" class="tab-btn add-tab-btn" type="button" aria-label="新建标签页" title="新建标签页">+</button>
   </nav>
 
   <div class="content">
@@ -383,6 +430,8 @@
 
   <script>
     const tabList = document.getElementById('tabList')
+    const reloadBtn = document.getElementById('reloadBtn')
+    const hardReloadBtn = document.getElementById('hardReloadBtn')
     const addTabBtn = document.getElementById('addTabBtn')
     const emptyAddBtn = document.getElementById('emptyAddBtn')
     const emptyState = document.getElementById('emptyState')
@@ -629,6 +678,27 @@
       return webview
     }
 
+    function getActiveTab() {
+      return tabs.find((tab) => tab.id === activeTabId) || null
+    }
+
+    function reloadActiveTab(ignoreCache) {
+      const tab = getActiveTab()
+      if (!tab) return false
+      if (ignoreCache) {
+        tab.webview.reloadIgnoringCache()
+      } else {
+        tab.webview.reload()
+      }
+      return true
+    }
+
+    function updateReloadButtons() {
+      const hasActiveTab = Boolean(getActiveTab())
+      reloadBtn.disabled = !hasActiveTab
+      hardReloadBtn.disabled = !hasActiveTab
+    }
+
     function updateEmptyState() {
       emptyState.classList.toggle('show', tabs.length === 0)
     }
@@ -641,6 +711,7 @@
         tab.button.classList.toggle('active', isActive)
         tab.webview.classList.toggle('hidden', !isActive)
       })
+      updateReloadButtons()
     }
 
     function renderTabs() {
@@ -683,6 +754,7 @@
       })
 
       updateEmptyState()
+      updateReloadButtons()
     }
 
     function createTab(url) {
@@ -787,6 +859,8 @@
       closeTabModal()
     }
 
+    reloadBtn.addEventListener('click', () => reloadActiveTab(false))
+    hardReloadBtn.addEventListener('click', () => reloadActiveTab(true))
     addTabBtn.addEventListener('click', () => openTabModal())
     emptyAddBtn.addEventListener('click', () => openTabModal())
     cancelModalBtn.addEventListener('click', closeTabModal)
@@ -857,6 +931,11 @@
         }
       }
     })
+
+    // 主进程拦截刷新快捷键后转成事件，统一走这里的刷新逻辑
+    if (window.smallBrowser && typeof window.smallBrowser.onReloadActiveTab === 'function') {
+      window.smallBrowser.onReloadActiveTab((ignoreCache) => reloadActiveTab(ignoreCache))
+    }
 
     // 启动时不自动打开任何页面，等用户点 + 输入网址
     renderTabs()
