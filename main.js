@@ -1,5 +1,6 @@
-const { app, BrowserWindow, shell, Tray, Menu, dialog, nativeImage } = require('electron')
+const { app, BrowserWindow, shell, Tray, Menu, dialog, nativeImage, ipcMain } = require('electron')
 const { autoUpdater } = require('electron-updater')
+const fs = require('fs')
 const path = require('path')
 
 let win = null
@@ -9,12 +10,70 @@ let isQuitting = false
 
 const APP_TITLE = 'Small Browser'
 const RELEASES_URL = 'https://github.com/TEPE2044/small-browser/releases/latest'
+const SETTINGS_FILE = 'settings.json'
+const CLOSE_BEHAVIORS = ['quit', 'minimize-to-tray']
 
+let closeBehavior = 'quit'
 let manualUpdateCheck = false
 let notifyUpdateError = false
 let updateCheckInProgress = false
 let updateDownloadInProgress = false
 let downloadedUpdate = null
+
+function loadSettings() {
+  const settingsPath = path.join(app.getPath('userData'), SETTINGS_FILE)
+
+  try {
+    const savedSettings = JSON.parse(fs.readFileSync(settingsPath, 'utf8'))
+    if (!savedSettings || !CLOSE_BEHAVIORS.includes(savedSettings.closeBehavior)) {
+      throw new Error('Invalid closeBehavior in settings file')
+    }
+    closeBehavior = savedSettings.closeBehavior
+  } catch (error) {
+    if (error.code === 'ENOENT') return
+
+    console.error('Unable to load settings:', error)
+    dialog.showErrorBox(
+      APP_TITLE,
+      `无法读取设置文件，将使用默认的直接退出行为。\n\n${error.message}`
+    )
+  }
+}
+
+function saveCloseBehavior(value) {
+  if (!CLOSE_BEHAVIORS.includes(value)) {
+    throw new Error('Invalid close behavior')
+  }
+
+  const settingsPath = path.join(app.getPath('userData'), SETTINGS_FILE)
+  fs.writeFileSync(settingsPath, JSON.stringify({ closeBehavior: value }, null, 2), 'utf8')
+  closeBehavior = value
+}
+
+function isMainWindowSender(event) {
+  return Boolean(
+    win &&
+    !win.isDestroyed() &&
+    event.sender === win.webContents &&
+    event.senderFrame === win.webContents.mainFrame
+  )
+}
+
+ipcMain.handle('settings:get', (event) => {
+  if (!isMainWindowSender(event)) throw new Error('Settings are only available to the main window')
+  return { closeBehavior }
+})
+
+ipcMain.handle('settings:set-close-behavior', (event, value) => {
+  if (!isMainWindowSender(event)) throw new Error('Settings are only available to the main window')
+  saveCloseBehavior(value)
+  return { closeBehavior }
+})
+
+ipcMain.on('updates:check', (event) => {
+  if (!isMainWindowSender(event)) return
+  checkForUpdates(true)
+})
 
 function createWindow() {
   win = new BrowserWindow({
@@ -36,28 +95,17 @@ function createWindow() {
     return { action: 'deny' }
   })
 
-  // 点关闭按钮时不退出，询问是否最小化到托盘
+  // 关闭行为由设置控制，默认直接退出。
   win.on('close', (event) => {
     if (isQuitting) return
     event.preventDefault()
 
-    const response = dialog.showMessageBoxSync(win, {
-      type: 'question',
-      buttons: ['最小化到托盘', '直接退出', '取消'],
-      defaultId: 0,
-      cancelId: 2,
-      title: APP_TITLE,
-      message: '要退出 ' + APP_TITLE + ' 吗？',
-      detail: '选择「最小化到托盘」可在后台继续运行，双击托盘图标恢复窗口。'
-    })
-
-    if (response === 0) {
+    if (closeBehavior === 'minimize-to-tray') {
       win.hide()
-    } else if (response === 1) {
+    } else {
       isQuitting = true
       app.quit()
     }
-    // response === 2（取消）：什么都不做，窗口保持原样
   })
 
   win.loadFile(path.join(__dirname, 'index.html'))
@@ -304,6 +352,7 @@ function bindReloadShortcuts(contents) {
 app.on('web-contents-created', (_event, contents) => bindReloadShortcuts(contents))
 
 app.whenReady().then(() => {
+  loadSettings()
   createWindow()
   createTray()
   setupAutoUpdater()

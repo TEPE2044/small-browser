@@ -143,6 +143,10 @@
       line-height: 1;
     }
 
+    .settings-toolbar-btn {
+      flex: 0 0 34px;
+    }
+
     /* === 内容区 === */
     .content {
       position: relative;
@@ -204,6 +208,19 @@
 
     .empty-btn:hover {
       filter: brightness(1.1);
+    }
+
+    .empty-settings-btn {
+      border: none;
+      background: transparent;
+      color: #8e97ad;
+      font-size: 13px;
+      cursor: pointer;
+      padding: 4px 10px;
+    }
+
+    .empty-settings-btn:hover {
+      color: #fff;
     }
 
     .modal-backdrop {
@@ -282,6 +299,75 @@
     .modal-confirm {
       background: #e94560;
       color: #fff;
+    }
+
+    .settings-options {
+      display: grid;
+      gap: 8px;
+    }
+
+    .settings-option {
+      display: flex;
+      align-items: flex-start;
+      gap: 10px;
+      padding: 11px 12px;
+      border: 1px solid rgba(255, 255, 255, 0.1);
+      border-radius: 10px;
+      background: #0c1120;
+      color: #e7ebf5;
+      cursor: pointer;
+    }
+
+    .settings-option:has(input:checked) {
+      border-color: rgba(233, 69, 96, 0.72);
+      background: rgba(233, 69, 96, 0.08);
+    }
+
+    .settings-option input {
+      margin-top: 3px;
+      accent-color: #e94560;
+    }
+
+    .settings-option-copy {
+      display: grid;
+      gap: 4px;
+      font-size: 13px;
+    }
+
+    .settings-option-copy small,
+    .settings-note {
+      color: #7d859b;
+      font-size: 11px;
+      line-height: 1.5;
+    }
+
+    .settings-update {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      margin-top: 18px;
+      padding-top: 15px;
+      border-top: 1px solid rgba(255, 255, 255, 0.08);
+    }
+
+    .settings-update-copy {
+      display: grid;
+      gap: 4px;
+      font-size: 13px;
+      color: #e7ebf5;
+    }
+
+    .settings-error {
+      display: none;
+      margin-top: 12px;
+      color: #ff8798;
+      font-size: 12px;
+      line-height: 1.5;
+    }
+
+    .settings-error.show {
+      display: block;
     }
 
     /* === 历史记录下拉 === */
@@ -395,6 +481,12 @@
         <path d="M12.8 7.5 9.2 13h2.6l-.6 4 3.6-5.5h-2.6z" fill="currentColor" stroke="none" />
       </svg>
     </button>
+    <button id="settingsToolbarBtn" class="tab-btn tool-btn settings-toolbar-btn" type="button" aria-label="设置" title="设置">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <circle cx="12" cy="12" r="3" />
+        <path d="m19.4 15 .1.1a1.7 1.7 0 0 1-2.4 2.4l-.1-.1a1.7 1.7 0 0 0-2.9 1.2v.2a1.7 1.7 0 0 1-3.4 0v-.2a1.7 1.7 0 0 0-2.9-1.2l-.1.1a1.7 1.7 0 1 1-2.4-2.4l.1-.1a1.7 1.7 0 0 0-1.2-2.9H4a1.7 1.7 0 0 1 0-3.4h.2a1.7 1.7 0 0 0 1.2-2.9l-.1-.1a1.7 1.7 0 1 1 2.4-2.4l.1.1a1.7 1.7 0 0 0 2.9-1.2V2a1.7 1.7 0 0 1 3.4 0v.2a1.7 1.7 0 0 0 2.9 1.2l.1-.1a1.7 1.7 0 1 1 2.4 2.4l-.1.1a1.7 1.7 0 0 0 1.2 2.9h.2a1.7 1.7 0 0 1 0 3.4h-.2a1.7 1.7 0 0 0-1.2 2.9Z" />
+      </svg>
+    </button>
     <button id="addTabBtn" class="tab-btn add-tab-btn" type="button" aria-label="新建标签页" title="新建标签页">+</button>
   </nav>
 
@@ -403,6 +495,7 @@
       <div class="empty-icon">🌐</div>
       <div class="empty-text">还没有标签页<br />点右上角 + 输入网址开始浏览</div>
       <button id="emptyAddBtn" class="empty-btn" type="button">新建标签页</button>
+      <button id="emptySettingsBtn" class="empty-settings-btn" type="button">设置</button>
     </div>
   </div>
 
@@ -428,15 +521,57 @@
     </div>
   </div>
 
+  <div id="settingsModal" class="modal-backdrop" role="dialog" aria-modal="true" aria-hidden="true">
+    <div class="modal-card">
+      <div class="modal-title">设置</div>
+      <div class="modal-label">关闭窗口时</div>
+      <div class="settings-options" role="radiogroup" aria-label="关闭窗口时的行为">
+        <label class="settings-option">
+          <input type="radio" name="closeBehavior" value="quit" />
+          <span class="settings-option-copy">
+            <span>直接退出</span>
+            <small>关闭窗口时结束应用（默认）</small>
+          </span>
+        </label>
+        <label class="settings-option">
+          <input type="radio" name="closeBehavior" value="minimize-to-tray" />
+          <span class="settings-option-copy">
+            <span>最小化到托盘</span>
+            <small>应用留在后台，之后可从托盘图标恢复</small>
+          </span>
+        </label>
+      </div>
+      <div class="settings-update">
+        <div class="settings-update-copy">
+          <span>软件更新</span>
+          <small class="settings-note">安装版会在启动时自动检查</small>
+        </div>
+        <button id="checkUpdatesBtn" class="modal-action modal-cancel" type="button">检查更新</button>
+      </div>
+      <div id="settingsError" class="settings-error" role="alert"></div>
+      <div class="modal-actions">
+        <button id="closeSettingsBtn" class="modal-action modal-cancel" type="button">取消</button>
+        <button id="saveSettingsBtn" class="modal-action modal-confirm" type="button">保存</button>
+      </div>
+    </div>
+  </div>
+
   <script>
     const tabList = document.getElementById('tabList')
     const reloadBtn = document.getElementById('reloadBtn')
     const hardReloadBtn = document.getElementById('hardReloadBtn')
+    const settingsToolbarBtn = document.getElementById('settingsToolbarBtn')
     const addTabBtn = document.getElementById('addTabBtn')
     const emptyAddBtn = document.getElementById('emptyAddBtn')
+    const emptySettingsBtn = document.getElementById('emptySettingsBtn')
     const emptyState = document.getElementById('emptyState')
     const contentArea = document.querySelector('.content')
     const urlModal = document.getElementById('urlModal')
+    const settingsModal = document.getElementById('settingsModal')
+    const settingsError = document.getElementById('settingsError')
+    const saveSettingsBtn = document.getElementById('saveSettingsBtn')
+    const closeSettingsBtn = document.getElementById('closeSettingsBtn')
+    const checkUpdatesBtn = document.getElementById('checkUpdatesBtn')
     const modalTitle = document.getElementById('modalTitle')
     const urlInput = document.getElementById('urlInput')
     const cancelModalBtn = document.getElementById('cancelModalBtn')
@@ -829,6 +964,52 @@
       hideHistory()
     }
 
+    function showSettingsError(message) {
+      settingsError.textContent = message
+      settingsError.classList.add('show')
+    }
+
+    async function openSettings() {
+      settingsError.textContent = ''
+      settingsError.classList.remove('show')
+      settingsModal.classList.add('show')
+      settingsModal.setAttribute('aria-hidden', 'false')
+
+      try {
+        const settings = await window.smallBrowser.getSettings()
+        const selected = settingsModal.querySelector(
+          `input[name="closeBehavior"][value="${settings.closeBehavior}"]`
+        )
+        if (!selected) throw new Error('收到无法识别的关闭行为设置')
+        selected.checked = true
+      } catch (error) {
+        showSettingsError(`读取设置失败：${error.message || error}`)
+      }
+    }
+
+    function closeSettingsModal() {
+      settingsModal.classList.remove('show')
+      settingsModal.setAttribute('aria-hidden', 'true')
+    }
+
+    async function saveSettings() {
+      const selected = settingsModal.querySelector('input[name="closeBehavior"]:checked')
+      if (!selected) {
+        showSettingsError('请选择关闭窗口时的行为。')
+        return
+      }
+
+      saveSettingsBtn.disabled = true
+      try {
+        await window.smallBrowser.setCloseBehavior(selected.value)
+        closeSettingsModal()
+      } catch (error) {
+        showSettingsError(`保存设置失败：${error.message || error}`)
+      } finally {
+        saveSettingsBtn.disabled = false
+      }
+    }
+
     function submitTabModal() {
       // 历史面板里高亮着某项时，回车优先选中它
       if (highlightIndex >= 0 && filteredHistory[highlightIndex]) {
@@ -861,10 +1042,18 @@
 
     reloadBtn.addEventListener('click', () => reloadActiveTab(false))
     hardReloadBtn.addEventListener('click', () => reloadActiveTab(true))
+    settingsToolbarBtn.addEventListener('click', openSettings)
     addTabBtn.addEventListener('click', () => openTabModal())
     emptyAddBtn.addEventListener('click', () => openTabModal())
+    emptySettingsBtn.addEventListener('click', openSettings)
     cancelModalBtn.addEventListener('click', closeTabModal)
     confirmModalBtn.addEventListener('click', submitTabModal)
+    saveSettingsBtn.addEventListener('click', saveSettings)
+    closeSettingsBtn.addEventListener('click', closeSettingsModal)
+    checkUpdatesBtn.addEventListener('click', () => {
+      closeSettingsModal()
+      window.smallBrowser.checkForUpdates()
+    })
     historyToggleBtn.addEventListener('click', toggleHistory)
     clearHistoryBtn.addEventListener('click', (event) => {
       event.stopPropagation()
@@ -880,6 +1069,10 @@
           closeTabModal()
         }
       }
+    })
+
+    settingsModal.addEventListener('click', (event) => {
+      if (event.target === settingsModal) closeSettingsModal()
     })
 
     // 输入时实时过滤历史
@@ -922,6 +1115,9 @@
     window.addEventListener('keydown', (event) => {
       if (event.key === 'Escape' && urlModal.classList.contains('show')) {
         closeTabModal()
+      }
+      if (event.key === 'Escape' && settingsModal.classList.contains('show')) {
+        closeSettingsModal()
       }
       // Ctrl/Cmd + W 关闭当前标签
       if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'w') {
